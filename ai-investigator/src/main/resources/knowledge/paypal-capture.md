@@ -1,0 +1,3 @@
+# PayPal Orders V2 Capture Status
+
+GET /v2/checkout/orders/{id} is a read-only check of the existing PayPal order. An APPROVED order is not the same as a captured payment. The capture response includes order.id, purchase_units[].reference_id, and payments.captures[].id/status/custom_id/amount. The capture's status COMPLETED is the main provider success signal. An order response can carry reference_id at the purchase-unit level and custom_id at capture level: do not assume custom_id is present on the purchase unit. Do not call POST /capture again if the order already has a capture object, including PENDING. Verify order, capture reference, expected currency and amount before reconciling MySQL. Never claim that HTTP 200/201 alone means the capture completed.

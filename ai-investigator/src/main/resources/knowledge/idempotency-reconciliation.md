@@ -1,0 +1,3 @@
+# Idempotency and Reconciliation
+
+clientRequestId is supplied by the app to prevent accidental duplicate orders when a request is retried. Do not generate a fresh clientRequestId merely because a request times out. In Payment Proxy, the same clientRequestId with a different customer, plan, bill or phone number must be rejected. Never ask the AI investigator to mutate MySQL or submit captures. To reconcile a PayPal payment, use an authenticated read-only GET of the existing order and verify the capture ID, status, transaction reference and currency/amount before any local update. Parallel capture requests require row locks or other explicit concurrency control in production; a simple in-memory check is insufficient. The current lab remains simplified.

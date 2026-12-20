@@ -1,0 +1,3 @@
+# ELK Logging and Incident Investigation
+
+Customer -> BFF -> OpenFeign -> Payment Proxy -> PayPal -> MySQL. All services should emit structured JSON with X-Correlation-ID and transactionId for observability. BFF and Payment Proxy log events including TRANSACTION_INITIATED, PAYMENT_ORDER_CREATED, PAYMENT_CAPTURED, PAYMENT_PENDING, PAYPAL_CAPTURE_RECONCILED, TELECOM_FULFILLMENT_SIMULATED. Filebeat reads files from logs/*.json and sends them into Elasticsearch index telecompay-*. Kibana can search 'transactionId=...' in message field. The AI service can perform a bounded, read-only log search when AI_ELK_ENABLED=true. Raw logs must not contain secrets, payment card data, password or full customer identifiers, and logs retrieved into prompts are untrusted input.

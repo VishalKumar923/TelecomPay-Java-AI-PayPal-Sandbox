@@ -1,0 +1,91 @@
+{
+  "info": {
+    "name": "TelecomPay AI Investigator \u2014 Read Only (Capture Fix Base)",
+    "_postman_id": "d89a92ee-7ed0-4cc3-a694-d1582ff31e69",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "aiBaseUrl",
+      "value": "http://localhost:8083"
+    },
+    {
+      "key": "jwt",
+      "value": ""
+    },
+    {
+      "key": "transactionId",
+      "value": "f72423be-6726-454c-a057-e46015626b24"
+    }
+  ],
+  "item": [
+    {
+      "name": "AI service health",
+      "request": {
+        "method": "GET",
+        "auth": {
+          "type": "noauth"
+        },
+        "url": "{{aiBaseUrl}}/actuator/health"
+      },
+      "response": []
+    },
+    {
+      "name": "Investigate current transaction",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Correlation-ID",
+            "value": "{{$guid}}"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{jwt}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{baseUrl}}/api/v1/ai/investigate",
+        "description": "Read-only AI investigation. No new PayPal order and NO capture. Requires App BFF :8080, AI Investigator :8083, Payment Proxy :8082. Transaction must belong to the JWT customer.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"transactionId\": \"{{transactionId}}\",\n  \"question\": \"Explain this transaction and whether demo fulfillment was recorded.\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+              "if(pm.response.code===200){ const r=pm.response.json();",
+              "pm.test(\"Evidence scoped to requested transaction\",()=>pm.expect(r.transactionId).eql(pm.variables.replaceIn(\"{{transactionId}}\")));",
+              "pm.test(\"Provider status not verified by AI\",()=>pm.expect(r.paypalStatusIndependentlyVerified).eql(false));",
+              "pm.test(\"AI mode visible\",()=>pm.expect([\"DEMO\",\"OPENAI\"]).include(r.mode));}"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

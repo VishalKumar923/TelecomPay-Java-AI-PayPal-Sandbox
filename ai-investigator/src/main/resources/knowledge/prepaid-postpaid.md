@@ -1,0 +1,3 @@
+# Telecom Prepaid vs Postpaid in the Demonstration
+
+Prepaid: customer selects Daily Data (USD 2), Weekly Combo (USD 5), or Monthly Plus (USD 12); backend validates planId, reads amount from telecom_plans, creates PayPal order and after verified capture stores DEMO_PLAN_ACTIVATED. Postpaid: authenticated subscriber gets an UNPAID postpaid bill (example number ending 6789, USD 19.99), backend checks billId and owner, creates order and after verified capture sets postpaid_bills.status=PAID and DEMO_BILL_SETTLED. These labels are simulated MySQL fulfillment only. A real Jamaica telecom system needs an independently integrated utility/BSS system, durable callbacks, reconciliation and failure recovery.

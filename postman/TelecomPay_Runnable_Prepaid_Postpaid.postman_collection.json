@@ -1,0 +1,564 @@
+{
+  "info": {
+    "name": "TelecomPay Java Lab - Exact Running API (Prepaid and Postpaid)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "New synthetic local learning app - MOCK checkout by default, switch payment proxy to PAYPAL for PayPal Sandbox. No company credentials or internal endpoints."
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "transactionId",
+      "value": ""
+    },
+    {
+      "key": "planId",
+      "value": "2"
+    },
+    {
+      "key": "billId",
+      "value": "1"
+    },
+    {
+      "key": "customerEmail",
+      "value": "demo@example.test"
+    },
+    {
+      "key": "customerPassword",
+      "value": "ChangeMe123!"
+    },
+    {
+      "key": "msisdn",
+      "value": "8765551234"
+    },
+    {
+      "key": "postpaidMsisdn",
+      "value": "8765556789"
+    },
+    {
+      "key": "clientRequestId",
+      "value": "demo-topup-001"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 Prepaid: register, login, select plan, checkout",
+      "item": [
+        {
+          "name": "1 Register new customer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "tenantId",
+                "value": "JM"
+              },
+              {
+                "key": "channel",
+                "value": "POSTMAN"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "demo-telecompay-001"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{customerPassword}}\",\n  \"msisdn\": \"{{msisdn}}\",\n  \"tenantId\": \"JM\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j=pm.response.json(); if(j.accessToken)pm.collectionVariables.set(\"token\",j.accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2 Login to get JWT",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "tenantId",
+                "value": "JM"
+              },
+              {
+                "key": "channel",
+                "value": "POSTMAN"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "demo-telecompay-001"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{customerPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j=pm.response.json(); if(j.accessToken)pm.collectionVariables.set(\"token\",j.accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3 App home \u2192 list PREPAID plans",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "tenantId",
+                "value": "JM"
+              },
+              {
+                "key": "channel",
+                "value": "POSTMAN"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "demo-telecompay-001"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/plans?type=PREPAID"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const a=pm.response.json(); const x=a.find(p=>p.name===\"Weekly Combo\"); if(x)pm.collectionVariables.set(\"planId\",x.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4 Customer selects Weekly Combo \u2192 checkout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "tenantId",
+                "value": "JM"
+              },
+              {
+                "key": "channel",
+                "value": "POSTMAN"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "demo-telecompay-001"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/payments/checkout",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"itemType\": \"PREPAID_PLAN\",\n  \"planId\": {{planId}},\n  \"msisdn\": \"{{msisdn}}\",\n  \"clientRequestId\": \"{{clientRequestId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j=pm.response.json();if(j.transactionId)pm.collectionVariables.set(\"transactionId\",j.transactionId);if(j.approvalUrl)console.log(\"OPEN APPROVAL URL IN BROWSER\",j.approvalUrl);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5 Check transaction BEFORE approval",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "tenantId",
+                "value": "JM"
+              },
+              {
+                "key": "channel",
+                "value": "POSTMAN"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "demo-telecompay-001"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/transactions/{{transactionId}}"
+          }
+        },
+        {
+          "name": "6 CAPTURE after browser approval",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "tenantId",
+                "value": "JM"
+              },
+              {
+                "key": "channel",
+                "value": "POSTMAN"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "demo-telecompay-001"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/transactions/{{transactionId}}/capture"
+          }
+        },
+        {
+          "name": "7 Check final transaction detail",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "tenantId",
+                "value": "JM"
+              },
+              {
+                "key": "channel",
+                "value": "POSTMAN"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "demo-telecompay-001"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/transactions/{{transactionId}}"
+          }
+        },
+        {
+          "name": "8 My transaction history",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "tenantId",
+                "value": "JM"
+              },
+              {
+                "key": "channel",
+                "value": "POSTMAN"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "demo-telecompay-001"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/transactions"
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 Postpaid: register bill owner, view bill, pay",
+      "item": [
+        {
+          "name": "1 Register postpaid customer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "tenantId",
+                "value": "JM"
+              },
+              {
+                "key": "channel",
+                "value": "POSTMAN"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "demo-telecompay-001"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"postpaid@example.test\",\n  \"password\": \"ChangeMe123!\",\n  \"msisdn\": \"{{postpaidMsisdn}}\",\n  \"tenantId\": \"JM\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j=pm.response.json();if(j.accessToken)pm.collectionVariables.set(\"token\",j.accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2 Login postpaid customer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "tenantId",
+                "value": "JM"
+              },
+              {
+                "key": "channel",
+                "value": "POSTMAN"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "demo-telecompay-001"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"postpaid@example.test\",\n  \"password\": \"ChangeMe123!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j=pm.response.json();if(j.accessToken)pm.collectionVariables.set(\"token\",j.accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3 View unpaid POSTPAID bill",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "tenantId",
+                "value": "JM"
+              },
+              {
+                "key": "channel",
+                "value": "POSTMAN"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "demo-telecompay-001"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/postpaid/bills/{{postpaidMsisdn}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j=pm.response.json();if(j.id)pm.collectionVariables.set(\"billId\",j.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4 Checkout postpaid bill",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "tenantId",
+                "value": "JM"
+              },
+              {
+                "key": "channel",
+                "value": "POSTMAN"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "demo-telecompay-001"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/payments/checkout",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"itemType\": \"POSTPAID_BILL\",\n  \"billId\": {{billId}},\n  \"msisdn\": \"{{postpaidMsisdn}}\",\n  \"clientRequestId\": \"demo-postpaid-001\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j=pm.response.json();if(j.transactionId)pm.collectionVariables.set(\"transactionId\",j.transactionId);if(j.approvalUrl)console.log(\"OPEN APPROVAL URL\",j.approvalUrl);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5 Capture postpaid after approval",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "tenantId",
+                "value": "JM"
+              },
+              {
+                "key": "channel",
+                "value": "POSTMAN"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "demo-telecompay-001"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/transactions/{{transactionId}}/capture"
+          }
+        }
+      ]
+    }
+  ]
+}

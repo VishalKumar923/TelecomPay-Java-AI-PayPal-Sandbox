@@ -1,0 +1,15 @@
+filebeat.inputs:
+  - type: filestream
+    id: telecom-json
+    enabled: true
+    paths: ["/usr/share/filebeat/ingest/*.json"]
+    parsers:
+      - ndjson:
+          target: ""
+          add_error_key: true
+output.elasticsearch:
+  hosts: ["http://elasticsearch:9200"]
+  index: "telecompay-%{+yyyy.MM.dd}"
+setup.template.name: telecompay
+setup.template.pattern: telecompay-*
+setup.ilm.enabled: false

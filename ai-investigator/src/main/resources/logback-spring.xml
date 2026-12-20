@@ -1,0 +1,14 @@
+<configuration>
+  <springProperty scope="context" name="appName" source="spring.application.name" defaultValue="telecompay"/>
+  <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder><pattern>%d{HH:mm:ss.SSS} [%thread] %-5level %logger{32} correlationId=%X{correlationId} - %msg%n</pattern></encoder>
+  </appender>
+  <appender name="JSON" class="ch.qos.logback.core.FileAppender">
+    <file>logs/${appName}.json</file>
+    <append>true</append>
+    <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+      <customFields>{"service":"${appName}"}</customFields>
+    </encoder>
+  </appender>
+  <root level="INFO"><appender-ref ref="CONSOLE"/><appender-ref ref="JSON"/></root>
+</configuration>

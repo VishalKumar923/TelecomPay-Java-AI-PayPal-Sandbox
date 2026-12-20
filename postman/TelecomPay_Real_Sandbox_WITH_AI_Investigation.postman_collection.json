@@ -1,0 +1,2485 @@
+{
+  "info": {
+    "_postman_id": "6d331bce-c1ad-46d3-8a38-fb328f97343c",
+    "name": "TelecomPay Jamaica | REAL PayPal Sandbox + Spring AI Investigator | Capture Fix Base",
+    "description": "Source-verified Spring Boot collection for genuine PayPal Sandbox Orders v2. NO mock endpoint or approval simulation. Fresh import starts with all payment variables EMPTY. Before any NEW payment, run the appropriate RESET request for daily, weekly, monthly or postpaid, then run Checkout. A RESET changes only Postman collection variables; it does NOT cancel, refund or delete any PayPal/MySQL transaction. Do not reset when RETRYING the same idempotent checkout: keep clientRequestId. Approve the returned approvalUrl in your browser using a PERSONAL Sandbox buyer, and only THEN capture in Postman. The Business Seller REST API Client ID and Secret go in the server environment ONLY; no credentials are stored in this collection. The collection cannot fix PayPal seller currency restrictions. The seller may still reject a payment even from a US Sandbox buyer. Do not use Collection Runner to auto-run all folders: approval requires a manual browser step. New AI folder is READ-ONLY and does not reset or capture payments.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "00 — Start here: services & setup",
+      "description": "Requires Docker MySQL healthy; :8081 user-engagement, :8082 payment-service, :8080 app-bff. Use PAYMENT_MODE=PAYPAL and PayPal seller REST app Sandbox Client ID/Secret only in PaymentApplication environment. Use SAME 32+-byte JWT_SECRET across services. No PayPal secrets in Postman.",
+      "item": [
+        {
+          "name": "Health — App BFF",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/actuator/health",
+            "description": "No JWT. Run before payment flows. Confirms service is UP; does not prove PayPal credentials are accepted."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if(pm.response.code===200){pm.test(\"UP\",()=>pm.expect(pm.response.json().status).to.eql(\"UP\"));}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Health — User Engagement",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{identityUrl}}/actuator/health",
+            "description": "No JWT. Run before payment flows. Confirms service is UP; does not prove PayPal credentials are accepted."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if(pm.response.code===200){pm.test(\"UP\",()=>pm.expect(pm.response.json().status).to.eql(\"UP\"));}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Health — Payment Service",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{paymentUrl}}/actuator/health",
+            "description": "No JWT. Run before payment flows. Confirms service is UP; does not prove PayPal credentials are accepted."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if(pm.response.code===200){pm.test(\"UP\",()=>pm.expect(pm.response.json().status).to.eql(\"UP\"));}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "01 — PREPAID daily: real PayPal Sandbox end-to-end",
+      "description": "Execute requests 01–05, manually approve via step 06, then 07–09. Do NOT run as one unattended collection because PayPal requires interactive browser approval. IMPORTANT: Run the RESET request immediately before checkout ONLY when creating a new order. Reusing existing clientRequestId intentionally retries the same order. Reset does not cancel previous orders.",
+      "item": [
+        {
+          "name": "01 Register prepaid user (201 / 409 if exists)",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/register",
+            "description": "201 first time, 409 if email already exists; on 409 continue to login. RegisterResponse includes a JWT.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{prepaidEmail}}\",\n  \"password\": \"{{prepaidPassword}}\",\n  \"msisdn\": \"{{prepaidMsisdn}}\",\n  \"tenantId\": \"{{tenantId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Registration accepted or email exists\", () => { pm.expect([201,409]).to.include(pm.response.code); });",
+                  "if(pm.response.code === 201 || pm.response.code === 200){",
+                  "  const r=pm.response.json();",
+                  "  pm.test(\"Nonempty JWT returned\", () => pm.expect(r.accessToken).to.be.a(\"string\").and.not.empty);",
+                  "  pm.test(\"JM tenant\", () => pm.expect(r.tenantId).to.eql(\"JM\"));",
+                  "  pm.collectionVariables.set(\"prepaidToken\",r.accessToken);",
+                  "  if(r.customerId != null)pm.collectionVariables.set(\"prepaidCustomerId\", String(r.customerId));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 Login prepaid user — save JWT",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "description": "Use email and password registered above. JWT expires after one hour. Saved to prepaidToken.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{prepaidEmail}}\",\n  \"password\": \"{{prepaidPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Login successful\", () => { pm.response.to.have.status(200); });",
+                  "if(pm.response.code === 201 || pm.response.code === 200){",
+                  "  const r=pm.response.json();",
+                  "  pm.test(\"Nonempty JWT returned\", () => pm.expect(r.accessToken).to.be.a(\"string\").and.not.empty);",
+                  "  pm.test(\"JM tenant\", () => pm.expect(r.tenantId).to.eql(\"JM\"));",
+                  "  pm.collectionVariables.set(\"prepaidToken\",r.accessToken);",
+                  "  if(r.customerId != null)pm.collectionVariables.set(\"prepaidCustomerId\", String(r.customerId));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 List available prepaid plans — save numeric IDs",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{prepaidToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/plans?type=PREPAID",
+            "description": "Plan IDs are Long/numeric. Do NOT use JM-DATA-1D or /select. Only PREPAID plans supported."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if(pm.response.code === 200){",
+                  " const plans=pm.response.json();pm.test(\"Array of plans\",()=>pm.expect(plans).to.be.an(\"array\"));",
+                  " const pairs=[[\"Daily Data\",\"dailyPlanId\"],[\"Weekly Combo\",\"weeklyPlanId\"],[\"Monthly Plus\",\"monthlyPlanId\"]];",
+                  " pairs.forEach(([name,key]) => {const p=plans.find(x=>x.name===name);if(p && p.id != null)pm.collectionVariables.set(key,String(p.id));});",
+                  " pm.test(\"At least one seeded plan\",()=>pm.expect(plans.length).to.be.greaterThan(0));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03A RESET DAILY: create NEW PayPal order (one click)",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/actuator/health",
+            "description": "Run this only when you want a BRAND-NEW DAILY payment. Clears exactly: prepaidClientRequestId, prepaidTransactionId, prepaidPaypalOrderId, prepaidApprovalUrl. It issues only a harmless BFF health GET; it does NOT cancel or erase an existing PayPal order or MySQL transaction. For a retry of the SAME checkout, skip this reset to preserve the idempotency key. After resetting, run Checkout (and list plans/login first if needed)."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const keys = [\"prepaidClientRequestId\", \"prepaidTransactionId\", \"prepaidPaypalOrderId\", \"prepaidApprovalUrl\"];",
+                  "keys.forEach(k => pm.collectionVariables.unset(k));",
+                  "console.log(\"RESET completed for DAILY:\", keys.join(\", \"));",
+                  "console.log(\"This ONLY resets Postman variables. Prior PayPal orders and MySQL transactions remain intact. Do NOT use this for retrying the SAME order.\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"BFF service responding (200)\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Old payment variables cleared\", () => {",
+                  "  pm.expect(pm.collectionVariables.get(\"prepaidClientRequestId\")).to.be.undefined; pm.expect(pm.collectionVariables.get(\"prepaidTransactionId\")).to.be.undefined; pm.expect(pm.collectionVariables.get(\"prepaidPaypalOrderId\")).to.be.undefined; pm.expect(pm.collectionVariables.get(\"prepaidApprovalUrl\")).to.be.undefined;",
+                  "});",
+                  "console.log(\"Run the corresponding checkout request next to generate a NEW clientRequestId and order.\");"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 Checkout DAILY plan — PayPal REST order",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{prepaidToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/payments/checkout",
+            "description": "This calls YOUR BFF -> Payment Proxy -> PaypalGateway.java -> PayPal OAuth -> Orders v2 create. Amount comes from MySQL. Save returned approvalUrl; browser approval is required. No user secret sent to PayPal from Postman. Clear prepaidClientRequestId before NEW checkout; keep it for idempotent retry. Rejects MOCK- IDs.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n \"itemType\": \"PREPAID_PLAN\",\n \"planId\": {{dailyPlanId}},\n \"billId\": null,\n \"msisdn\": \"{{prepaidMsisdn}}\",\n \"clientRequestId\": \"{{prepaidClientRequestId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get(\"prepaidClientRequestId\")) {",
+                  "  const id=\"JM_PREPAID_\" + pm.variables.replaceIn(\"{{$guid}}\").replace(/-/g, \"\");",
+                  "  pm.collectionVariables.set(\"prepaidClientRequestId\", id);",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201 created\", () => pm.response.to.have.status(201));",
+                  "if(pm.response.code === 201) {",
+                  " const r=pm.response.json();",
+                  " pm.test(\"Local transaction ID present\", () => pm.expect(r.transactionId).to.be.a(\"string\").and.not.empty);",
+                  " pm.test(\"PAYPAL mode: non-MOCK PayPal order ID\", () => {",
+                  "   pm.expect(r.paypalOrderId).to.be.a(\"string\").and.not.empty;",
+                  "   pm.expect(r.paypalOrderId).not.to.match(/^MOCK-/i);",
+                  " });",
+                  " pm.test(\"PAYPAL mode: HTTPS approval on sandbox.paypal.com\", () => {",
+                  "   pm.expect(r.approvalUrl).to.be.a(\"string\").and.not.empty;",
+                  "   pm.expect(/^https:\\/\\/(?:www\\.)?sandbox\\.paypal\\.com(?:[/?#]|$)/i.test(r.approvalUrl)).to.eql(true);",
+                  " });",
+                  " pm.test(\"Awaiting real buyer approval\", () => pm.expect(r.status).to.eql(\"AWAITING_APPROVAL\"));",
+                  " if(r.transactionId)pm.collectionVariables.set(\"prepaidTransactionId\",r.transactionId);",
+                  " if(r.paypalOrderId)pm.collectionVariables.set(\"prepaidPaypalOrderId\",r.paypalOrderId);",
+                  " if(r.approvalUrl)pm.collectionVariables.set(\"prepaidApprovalUrl\",r.approvalUrl);",
+                  " console.log(\"ACTION REQUIRED: Copy the HTTPS PayPal Sandbox approvalUrl below into a regular web browser, sign in as PERSONAL SANDBOX BUYER, approve, and only then send capture:\",r.approvalUrl);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 Inspect transaction BEFORE buyer approval",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{prepaidToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/transactions/{{prepaidTransactionId}}",
+            "description": "Payment should be AWAITING_APPROVAL; fulfillment NOT_STARTED. A PayPal order is not a captured payment."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code===200){const r=pm.response.json();",
+                  " pm.test(\"Payment awaiting approval\",()=>pm.expect(r.paymentStatus).to.eql(\"AWAITING_APPROVAL\"));",
+                  " pm.test(\"Not fulfilled\",()=>pm.expect(r.fulfillmentStatus).to.eql(\"NOT_STARTED\"));",
+                  " pm.test(\"No capture before approval\",()=>pm.expect(r.paypalCaptureId).to.be.oneOf([null, \"\"]));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06 — MANUAL browser approval REQUIRED (no automated request)",
+          "description": "COPY collection variable prepaidApprovalUrl (from checkout response) into a WEB BROWSER. It must be https://www.sandbox.paypal.com/... (or sandbox.paypal.com). Sign in using a PERSONAL Sandbox buyer account, different from the BUSINESS seller. Approve/pay with sandbox funds. PayPal then redirects to http://localhost:8080/api/v1/payments/return; this return page ONLY displays guidance; it does NOT capture funds. After you approve, manually select 07 Capture. There is deliberately NO mock or automatic browser-login request here. Do NOT run the entire collection as an unattended runner.",
+          "item": []
+        },
+        {
+          "name": "07 Capture DAILY payment — AFTER REAL buyer approval",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{prepaidToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/transactions/{{prepaidTransactionId}}/capture",
+            "description": "Only AFTER human PayPal Sandbox buyer approval. Backend captures with PayPal Orders v2. No manual amount or secret. If approval was not completed do not claim success. Local telecom activation remains a demo."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if(pm.response.code === 200) {",
+                  " const r=pm.response.json();",
+                  " pm.test(\"Payment captured and locally fulfilled\", () => pm.expect(r.paymentStatus).to.eql(\"FULFILLED\"));",
+                  " pm.test(\"Non-MOCK capture ID stored\", () => {",
+                  "   pm.expect(r.paypalCaptureId).to.be.a(\"string\").and.not.empty;",
+                  "   pm.expect(r.paypalCaptureId).not.to.match(/^MOCK-/i);",
+                  " });",
+                  " pm.test(\"Demo fulfillment label (NOT live telecom provisioning)\", () => pm.expect(r.fulfillmentStatus).to.eql(\"DEMO_PLAN_ACTIVATED\"));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "08 Verify DAILY capture, currency, order ID",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{prepaidToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/transactions/{{prepaidTransactionId}}",
+            "description": "Check internal transaction ID vs PayPal orderId vs captureId. FULFILLED indicates successful PayPal capture plus simulated demo fulfillment, NOT live BSS provisioning."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code===200){const r=pm.response.json();",
+                  " pm.test(\"Payment FULFILLED\",()=>pm.expect(r.paymentStatus).to.eql(\"FULFILLED\"));",
+                  " pm.test(\"PayPal order ID retained\",()=>pm.expect(r.paypalOrderId).to.eql(pm.collectionVariables.get(\"prepaidPaypalOrderId\")));",
+                  " pm.test(\"Capture ID present and not fake\",()=>{pm.expect(r.paypalCaptureId).to.be.a('string').and.not.empty;pm.expect(r.paypalCaptureId).not.to.match(/^MOCK-/i);});",
+                  " pm.test(\"USD currency\",()=>pm.expect(r.currencyCode).to.eql(\"USD\"));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "09 My prepaid transaction history",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{prepaidToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/transactions",
+            "description": "Only transactions owned by JWT customer. Includes previous attempts too."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code===200){const a=pm.response.json();pm.test(\"Array\",()=>pm.expect(a).to.be.an(\"array\"));}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 — Optional weekly and monthly PayPal Sandbox",
+      "description": "Uses the SAME Java endpoint but different numeric plan ID. No mock endpoints or steps.",
+      "item": [
+        {
+          "name": "WEEKLY plan",
+          "description": "Optional separate PayPal Sandbox test: Weekly Combo. Do not run capture without manual buyer approval. IMPORTANT: Run the RESET request immediately before checkout ONLY when creating a new order. Reusing existing clientRequestId intentionally retries the same order. Reset does not cancel previous orders.",
+          "item": [
+            {
+              "name": "00 RESET WEEKLY: create NEW PayPal order (one click)",
+              "request": {
+                "method": "GET",
+                "auth": {
+                  "type": "noauth"
+                },
+                "header": [
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "{{$guid}}",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/actuator/health",
+                "description": "Run this only when you want a BRAND-NEW WEEKLY payment. Clears exactly: weeklyClientRequestId, weeklyTransactionId, weeklyPaypalOrderId, weeklyApprovalUrl. It issues only a harmless BFF health GET; it does NOT cancel or erase an existing PayPal order or MySQL transaction. For a retry of the SAME checkout, skip this reset to preserve the idempotency key. After resetting, run Checkout (and list plans/login first if needed)."
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const keys = [\"weeklyClientRequestId\", \"weeklyTransactionId\", \"weeklyPaypalOrderId\", \"weeklyApprovalUrl\"];",
+                      "keys.forEach(k => pm.collectionVariables.unset(k));",
+                      "console.log(\"RESET completed for WEEKLY:\", keys.join(\", \"));",
+                      "console.log(\"This ONLY resets Postman variables. Prior PayPal orders and MySQL transactions remain intact. Do NOT use this for retrying the SAME order.\");"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"BFF service responding (200)\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"Old payment variables cleared\", () => {",
+                      "  pm.expect(pm.collectionVariables.get(\"weeklyClientRequestId\")).to.be.undefined; pm.expect(pm.collectionVariables.get(\"weeklyTransactionId\")).to.be.undefined; pm.expect(pm.collectionVariables.get(\"weeklyPaypalOrderId\")).to.be.undefined; pm.expect(pm.collectionVariables.get(\"weeklyApprovalUrl\")).to.be.undefined;",
+                      "});",
+                      "console.log(\"Run the corresponding checkout request next to generate a NEW clientRequestId and order.\");"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "01 Checkout Weekly Combo — real PayPal",
+              "request": {
+                "method": "POST",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{prepaidToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "header": [
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "{{$guid}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/payments/checkout",
+                "description": "Run prepaid login and list plans first. Amount is read from DB (seed price typically USD 5.00). Rejects MOCK orders. Keep the same key only for retry of this exact checkout.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n \"itemType\": \"PREPAID_PLAN\",\n \"planId\": {{weeklyPlanId}},\n \"billId\": null,\n \"msisdn\": \"{{prepaidMsisdn}}\",\n \"clientRequestId\": \"{{weeklyClientRequestId}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (!pm.collectionVariables.get(\"weeklyClientRequestId\")) {",
+                      "  const id=\"JM_WEEKLY_\" + pm.variables.replaceIn(\"{{$guid}}\").replace(/-/g, \"\");",
+                      "  pm.collectionVariables.set(\"weeklyClientRequestId\", id);",
+                      "}"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 201 created\", () => pm.response.to.have.status(201));",
+                      "if(pm.response.code === 201) {",
+                      " const r=pm.response.json();",
+                      " pm.test(\"Local transaction ID present\", () => pm.expect(r.transactionId).to.be.a(\"string\").and.not.empty);",
+                      " pm.test(\"PAYPAL mode: non-MOCK PayPal order ID\", () => {",
+                      "   pm.expect(r.paypalOrderId).to.be.a(\"string\").and.not.empty;",
+                      "   pm.expect(r.paypalOrderId).not.to.match(/^MOCK-/i);",
+                      " });",
+                      " pm.test(\"PAYPAL mode: HTTPS approval on sandbox.paypal.com\", () => {",
+                      "   pm.expect(r.approvalUrl).to.be.a(\"string\").and.not.empty;",
+                      "   pm.expect(/^https:\\/\\/(?:www\\.)?sandbox\\.paypal\\.com(?:[/?#]|$)/i.test(r.approvalUrl)).to.eql(true);",
+                      " });",
+                      " pm.test(\"Awaiting real buyer approval\", () => pm.expect(r.status).to.eql(\"AWAITING_APPROVAL\"));",
+                      " if(r.transactionId)pm.collectionVariables.set(\"weeklyTransactionId\",r.transactionId);",
+                      " if(r.paypalOrderId)pm.collectionVariables.set(\"weeklyPaypalOrderId\",r.paypalOrderId);",
+                      " if(r.approvalUrl)pm.collectionVariables.set(\"weeklyApprovalUrl\",r.approvalUrl);",
+                      " console.log(\"ACTION REQUIRED: Copy the HTTPS PayPal Sandbox approvalUrl below into a regular web browser, sign in as PERSONAL SANDBOX BUYER, approve, and only then send capture:\",r.approvalUrl);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "02 — MANUAL PayPal buyer approval in browser",
+              "description": "Copy {{weeklyApprovalUrl}} into browser and approve as PERSONAL Sandbox buyer. Not a Postman request, no mock flow. Only then run the capture request.",
+              "item": []
+            },
+            {
+              "name": "03 Capture Weekly Combo after approval",
+              "request": {
+                "method": "POST",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{prepaidToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "header": [
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "{{$guid}}",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/transactions/{{weeklyTransactionId}}/capture",
+                "description": "After REAL Sandbox buyer approval; reuses PayPal Order ID saved by CheckoutService."
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                      "if(pm.response.code === 200) {",
+                      " const r=pm.response.json();",
+                      " pm.test(\"Payment captured and locally fulfilled\", () => pm.expect(r.paymentStatus).to.eql(\"FULFILLED\"));",
+                      " pm.test(\"Non-MOCK capture ID stored\", () => {",
+                      "   pm.expect(r.paypalCaptureId).to.be.a(\"string\").and.not.empty;",
+                      "   pm.expect(r.paypalCaptureId).not.to.match(/^MOCK-/i);",
+                      " });",
+                      " pm.test(\"Demo fulfillment label (NOT live telecom provisioning)\", () => pm.expect(r.fulfillmentStatus).to.eql(\"DEMO_PLAN_ACTIVATED\"));",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "04 Get Weekly Combo transaction",
+              "request": {
+                "method": "GET",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{prepaidToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "header": [
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "{{$guid}}",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/transactions/{{weeklyTransactionId}}",
+                "description": "Confirm stored PayPal capture ID and final status."
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "MONTHLY plan",
+          "description": "Optional separate PayPal Sandbox test: Monthly Plus. Do not run capture without manual buyer approval. IMPORTANT: Run the RESET request immediately before checkout ONLY when creating a new order. Reusing existing clientRequestId intentionally retries the same order. Reset does not cancel previous orders.",
+          "item": [
+            {
+              "name": "00 RESET MONTHLY: create NEW PayPal order (one click)",
+              "request": {
+                "method": "GET",
+                "auth": {
+                  "type": "noauth"
+                },
+                "header": [
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "{{$guid}}",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/actuator/health",
+                "description": "Run this only when you want a BRAND-NEW MONTHLY payment. Clears exactly: monthlyClientRequestId, monthlyTransactionId, monthlyPaypalOrderId, monthlyApprovalUrl. It issues only a harmless BFF health GET; it does NOT cancel or erase an existing PayPal order or MySQL transaction. For a retry of the SAME checkout, skip this reset to preserve the idempotency key. After resetting, run Checkout (and list plans/login first if needed)."
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const keys = [\"monthlyClientRequestId\", \"monthlyTransactionId\", \"monthlyPaypalOrderId\", \"monthlyApprovalUrl\"];",
+                      "keys.forEach(k => pm.collectionVariables.unset(k));",
+                      "console.log(\"RESET completed for MONTHLY:\", keys.join(\", \"));",
+                      "console.log(\"This ONLY resets Postman variables. Prior PayPal orders and MySQL transactions remain intact. Do NOT use this for retrying the SAME order.\");"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"BFF service responding (200)\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"Old payment variables cleared\", () => {",
+                      "  pm.expect(pm.collectionVariables.get(\"monthlyClientRequestId\")).to.be.undefined; pm.expect(pm.collectionVariables.get(\"monthlyTransactionId\")).to.be.undefined; pm.expect(pm.collectionVariables.get(\"monthlyPaypalOrderId\")).to.be.undefined; pm.expect(pm.collectionVariables.get(\"monthlyApprovalUrl\")).to.be.undefined;",
+                      "});",
+                      "console.log(\"Run the corresponding checkout request next to generate a NEW clientRequestId and order.\");"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "01 Checkout Monthly Plus — real PayPal",
+              "request": {
+                "method": "POST",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{prepaidToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "header": [
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "{{$guid}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/payments/checkout",
+                "description": "Run prepaid login and list plans first. Amount is read from DB (seed price typically USD 12.00). Rejects MOCK orders. Keep the same key only for retry of this exact checkout.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n \"itemType\": \"PREPAID_PLAN\",\n \"planId\": {{monthlyPlanId}},\n \"billId\": null,\n \"msisdn\": \"{{prepaidMsisdn}}\",\n \"clientRequestId\": \"{{monthlyClientRequestId}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (!pm.collectionVariables.get(\"monthlyClientRequestId\")) {",
+                      "  const id=\"JM_MONTHLY_\" + pm.variables.replaceIn(\"{{$guid}}\").replace(/-/g, \"\");",
+                      "  pm.collectionVariables.set(\"monthlyClientRequestId\", id);",
+                      "}"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 201 created\", () => pm.response.to.have.status(201));",
+                      "if(pm.response.code === 201) {",
+                      " const r=pm.response.json();",
+                      " pm.test(\"Local transaction ID present\", () => pm.expect(r.transactionId).to.be.a(\"string\").and.not.empty);",
+                      " pm.test(\"PAYPAL mode: non-MOCK PayPal order ID\", () => {",
+                      "   pm.expect(r.paypalOrderId).to.be.a(\"string\").and.not.empty;",
+                      "   pm.expect(r.paypalOrderId).not.to.match(/^MOCK-/i);",
+                      " });",
+                      " pm.test(\"PAYPAL mode: HTTPS approval on sandbox.paypal.com\", () => {",
+                      "   pm.expect(r.approvalUrl).to.be.a(\"string\").and.not.empty;",
+                      "   pm.expect(/^https:\\/\\/(?:www\\.)?sandbox\\.paypal\\.com(?:[/?#]|$)/i.test(r.approvalUrl)).to.eql(true);",
+                      " });",
+                      " pm.test(\"Awaiting real buyer approval\", () => pm.expect(r.status).to.eql(\"AWAITING_APPROVAL\"));",
+                      " if(r.transactionId)pm.collectionVariables.set(\"monthlyTransactionId\",r.transactionId);",
+                      " if(r.paypalOrderId)pm.collectionVariables.set(\"monthlyPaypalOrderId\",r.paypalOrderId);",
+                      " if(r.approvalUrl)pm.collectionVariables.set(\"monthlyApprovalUrl\",r.approvalUrl);",
+                      " console.log(\"ACTION REQUIRED: Copy the HTTPS PayPal Sandbox approvalUrl below into a regular web browser, sign in as PERSONAL SANDBOX BUYER, approve, and only then send capture:\",r.approvalUrl);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "02 — MANUAL PayPal buyer approval in browser",
+              "description": "Copy {{monthlyApprovalUrl}} into browser and approve as PERSONAL Sandbox buyer. Not a Postman request, no mock flow. Only then run the capture request.",
+              "item": []
+            },
+            {
+              "name": "03 Capture Monthly Plus after approval",
+              "request": {
+                "method": "POST",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{prepaidToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "header": [
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "{{$guid}}",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/transactions/{{monthlyTransactionId}}/capture",
+                "description": "After REAL Sandbox buyer approval; reuses PayPal Order ID saved by CheckoutService."
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                      "if(pm.response.code === 200) {",
+                      " const r=pm.response.json();",
+                      " pm.test(\"Payment captured and locally fulfilled\", () => pm.expect(r.paymentStatus).to.eql(\"FULFILLED\"));",
+                      " pm.test(\"Non-MOCK capture ID stored\", () => {",
+                      "   pm.expect(r.paypalCaptureId).to.be.a(\"string\").and.not.empty;",
+                      "   pm.expect(r.paypalCaptureId).not.to.match(/^MOCK-/i);",
+                      " });",
+                      " pm.test(\"Demo fulfillment label (NOT live telecom provisioning)\", () => pm.expect(r.fulfillmentStatus).to.eql(\"DEMO_PLAN_ACTIVATED\"));",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "04 Get Monthly Plus transaction",
+              "request": {
+                "method": "GET",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{prepaidToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "header": [
+                  {
+                    "key": "X-Correlation-ID",
+                    "value": "{{$guid}}",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/transactions/{{monthlyTransactionId}}",
+                "description": "Confirm stored PayPal capture ID and final status."
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 — POSTPAID bill: real PayPal Sandbox end-to-end",
+      "description": "Postpaid bill is seeded only when postpaid_bills table is empty; after successful capture it is PAID. Do not automatically repeat payments. Manual approval step 06 is mandatory. IMPORTANT: Run the RESET request immediately before checkout ONLY when creating a new order. Reusing existing clientRequestId intentionally retries the same order. Reset does not cancel previous orders.",
+      "item": [
+        {
+          "name": "01 Register postpaid customer (201/409)",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/register",
+            "description": "Separate customer, MSISDN 8765556789 which matches seeded USD 19.99 UNPAID demo bill. 409 if already registered.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{postpaidEmail}}\",\n  \"password\": \"{{postpaidPassword}}\",\n  \"msisdn\": \"{{postpaidMsisdn}}\",\n  \"tenantId\": \"{{tenantId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Registration accepted or email exists\", () => { pm.expect([201,409]).to.include(pm.response.code); });",
+                  "if(pm.response.code === 201 || pm.response.code === 200){",
+                  "  const r=pm.response.json();",
+                  "  pm.test(\"Nonempty JWT returned\", () => pm.expect(r.accessToken).to.be.a(\"string\").and.not.empty);",
+                  "  pm.test(\"JM tenant\", () => pm.expect(r.tenantId).to.eql(\"JM\"));",
+                  "  pm.collectionVariables.set(\"postpaidToken\",r.accessToken);",
+                  "  if(r.customerId != null)pm.collectionVariables.set(\"postpaidCustomerId\", String(r.customerId));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 Login postpaid customer — save JWT",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "description": "JWT for bill owner. Never use prepaid token to view or pay postpaid bill.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{postpaidEmail}}\",\n  \"password\": \"{{postpaidPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Login successful\", () => { pm.response.to.have.status(200); });",
+                  "if(pm.response.code === 201 || pm.response.code === 200){",
+                  "  const r=pm.response.json();",
+                  "  pm.test(\"Nonempty JWT returned\", () => pm.expect(r.accessToken).to.be.a(\"string\").and.not.empty);",
+                  "  pm.test(\"JM tenant\", () => pm.expect(r.tenantId).to.eql(\"JM\"));",
+                  "  pm.collectionVariables.set(\"postpaidToken\",r.accessToken);",
+                  "  if(r.customerId != null)pm.collectionVariables.set(\"postpaidCustomerId\", String(r.customerId));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 Get UNPAID postpaid bill — save actual bill ID",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{postpaidToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/postpaid/bills/{{postpaidMsisdn}}",
+            "description": "404 after this bill has already been settled (or does not exist). Do not reset volume/delete transactions just to repeat."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200 for an UNPAID seeded bill\",()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code===200){const r=pm.response.json();",
+                  " pm.test(\"Unpaid\",()=>pm.expect(r.status).to.eql(\"UNPAID\"));",
+                  " pm.test(\"Owner MSISDN\",()=>pm.expect(r.msisdn).to.eql(pm.collectionVariables.get(\"postpaidMsisdn\")));",
+                  " pm.collectionVariables.set(\"postpaidBillId\",String(r.id));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03A RESET POSTPAID: create NEW PayPal order (one click)",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/actuator/health",
+            "description": "Run this only when you want a BRAND-NEW POSTPAID payment. Clears exactly: postpaidClientRequestId, postpaidTransactionId, postpaidPaypalOrderId, postpaidApprovalUrl. It issues only a harmless BFF health GET; it does NOT cancel or erase an existing PayPal order or MySQL transaction. For a retry of the SAME checkout, skip this reset to preserve the idempotency key. After resetting, run Checkout (and list plans/login first if needed)."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const keys = [\"postpaidClientRequestId\", \"postpaidTransactionId\", \"postpaidPaypalOrderId\", \"postpaidApprovalUrl\"];",
+                  "keys.forEach(k => pm.collectionVariables.unset(k));",
+                  "console.log(\"RESET completed for POSTPAID:\", keys.join(\", \"));",
+                  "console.log(\"This ONLY resets Postman variables. Prior PayPal orders and MySQL transactions remain intact. Do NOT use this for retrying the SAME order.\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"BFF service responding (200)\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Old payment variables cleared\", () => {",
+                  "  pm.expect(pm.collectionVariables.get(\"postpaidClientRequestId\")).to.be.undefined; pm.expect(pm.collectionVariables.get(\"postpaidTransactionId\")).to.be.undefined; pm.expect(pm.collectionVariables.get(\"postpaidPaypalOrderId\")).to.be.undefined; pm.expect(pm.collectionVariables.get(\"postpaidApprovalUrl\")).to.be.undefined;",
+                  "});",
+                  "console.log(\"Run the corresponding checkout request next to generate a NEW clientRequestId and order.\");"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 Checkout POSTPAID bill — real PayPal order",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{postpaidToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/payments/checkout",
+            "description": "Uses seeded bill amount from server, typically USD 19.99. Cannot pay different phone/bill. PayPal Sandbox order created on seller, then personal buyer approves via browser.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n \"itemType\": \"POSTPAID_BILL\",\n \"planId\": null,\n \"billId\": {{postpaidBillId}},\n \"msisdn\": \"{{postpaidMsisdn}}\",\n \"clientRequestId\": \"{{postpaidClientRequestId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get(\"postpaidClientRequestId\")) {",
+                  "  const id=\"JM_POSTPAID_\" + pm.variables.replaceIn(\"{{$guid}}\").replace(/-/g, \"\");",
+                  "  pm.collectionVariables.set(\"postpaidClientRequestId\", id);",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201 created\", () => pm.response.to.have.status(201));",
+                  "if(pm.response.code === 201) {",
+                  " const r=pm.response.json();",
+                  " pm.test(\"Local transaction ID present\", () => pm.expect(r.transactionId).to.be.a(\"string\").and.not.empty);",
+                  " pm.test(\"PAYPAL mode: non-MOCK PayPal order ID\", () => {",
+                  "   pm.expect(r.paypalOrderId).to.be.a(\"string\").and.not.empty;",
+                  "   pm.expect(r.paypalOrderId).not.to.match(/^MOCK-/i);",
+                  " });",
+                  " pm.test(\"PAYPAL mode: HTTPS approval on sandbox.paypal.com\", () => {",
+                  "   pm.expect(r.approvalUrl).to.be.a(\"string\").and.not.empty;",
+                  "   pm.expect(/^https:\\/\\/(?:www\\.)?sandbox\\.paypal\\.com(?:[/?#]|$)/i.test(r.approvalUrl)).to.eql(true);",
+                  " });",
+                  " pm.test(\"Awaiting real buyer approval\", () => pm.expect(r.status).to.eql(\"AWAITING_APPROVAL\"));",
+                  " if(r.transactionId)pm.collectionVariables.set(\"postpaidTransactionId\",r.transactionId);",
+                  " if(r.paypalOrderId)pm.collectionVariables.set(\"postpaidPaypalOrderId\",r.paypalOrderId);",
+                  " if(r.approvalUrl)pm.collectionVariables.set(\"postpaidApprovalUrl\",r.approvalUrl);",
+                  " console.log(\"ACTION REQUIRED: Copy the HTTPS PayPal Sandbox approvalUrl below into a regular web browser, sign in as PERSONAL SANDBOX BUYER, approve, and only then send capture:\",r.approvalUrl);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 Inspect postpaid transaction before approval",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{postpaidToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/transactions/{{postpaidTransactionId}}",
+            "description": "View order awaiting real Sandbox buyer approval; do not capture yet."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code===200)pm.test(\"Not paid yet\",()=>pm.expect(pm.response.json().paymentStatus).to.eql(\"AWAITING_APPROVAL\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06 — MANUAL browser approval REQUIRED",
+          "description": "Copy {{postpaidApprovalUrl}} into regular browser, log in with PERSONAL Sandbox buyer account, approve. It returns to /api/v1/payments/return. That GET callback itself does NOT capture or settle the bill. Then run 07 Capture.",
+          "item": []
+        },
+        {
+          "name": "07 Capture postpaid payment AFTER buyer approval",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{postpaidToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/transactions/{{postpaidTransactionId}}/capture",
+            "description": "PayPal capture is genuine sandbox; local app changes seeded demo bill to PAID. Repeating postpaid initial bill lookup may return 404 after this."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if(pm.response.code === 200) {",
+                  " const r=pm.response.json();",
+                  " pm.test(\"Payment captured and locally fulfilled\", () => pm.expect(r.paymentStatus).to.eql(\"FULFILLED\"));",
+                  " pm.test(\"Non-MOCK capture ID stored\", () => {",
+                  "   pm.expect(r.paypalCaptureId).to.be.a(\"string\").and.not.empty;",
+                  "   pm.expect(r.paypalCaptureId).not.to.match(/^MOCK-/i);",
+                  " });",
+                  " pm.test(\"Demo fulfillment label (NOT live telecom provisioning)\", () => pm.expect(r.fulfillmentStatus).to.eql(\"DEMO_BILL_SETTLED\"));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "08 Get postpaid transaction detail",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{postpaidToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/transactions/{{postpaidTransactionId}}",
+            "description": "Check PayPal Capture ID and simulated bill fulfillment."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code===200){const r=pm.response.json();pm.test(\"Captured\",()=>pm.expect(r.paypalCaptureId).to.be.a('string').and.not.empty);pm.test(\"Demo settled\",()=>pm.expect(r.fulfillmentStatus).to.eql(\"DEMO_BILL_SETTLED\"));}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "09 Get postpaid customer transaction history",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{postpaidToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/transactions",
+            "description": "Should list only postpaid customer transactions."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 — Safe validation/security tests (no mock)",
+      "description": "Optional. Tests are source-grounded and designed to fail before creating a PayPal order. Run after prepaid login and successful daily checkout where indicated. Do NOT run in bulk if not yet set up.",
+      "item": [
+        {
+          "name": "No JWT — plans must return 401",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/plans?type=PREPAID",
+            "description": "Confirms BFF Spring Security requires JWT."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Wrong MSISDN — prepaid checkout must return 403",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{prepaidToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/payments/checkout",
+            "description": "Security ownership check runs before DB insert/PayPal order; expected 403. Numeric planId 1 does not affect forbidden test.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"itemType\": \"PREPAID_PLAN\",\n  \"planId\": 1,\n  \"billId\": null,\n  \"msisdn\": \"9999999999\",\n  \"clientRequestId\": \"JM_WRONG_NUMBER_{{$guid}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unknown plan ID — 404 (no PayPal order)",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{prepaidToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/payments/checkout",
+            "description": "Unique valid idempotency key, but a nonexistent numeric plan ID. Should not call PayPal.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n \"itemType\": \"PREPAID_PLAN\",\n \"planId\": 999999999,\n \"billId\": null,\n \"msisdn\": \"{{prepaidMsisdn}}\",\n \"clientRequestId\": \"JM_UNKNOWN_PLAN_{{$guid}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Wrong itemType — 400 (no PayPal order)",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{prepaidToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/payments/checkout",
+            "description": "Implementation supports PREPAID_PLAN or POSTPAID_BILL only. No /topup endpoint.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n \"itemType\": \"AIRTIME_TOPUP\",\n \"planId\": {{dailyPlanId}},\n \"billId\": null,\n \"msisdn\": \"{{prepaidMsisdn}}\",\n \"clientRequestId\": \"JM_WRONG_TYPE_{{$guid}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Same idempotency key, DIFFERENT plan — 409",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{prepaidToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/payments/checkout",
+            "description": "Run only after creating DAILY checkout with same prepaidClientRequestId. Reusing key with weekly plan is conflict, and NO new PayPal order should be created.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n \"itemType\": \"PREPAID_PLAN\",\n \"planId\": {{weeklyPlanId}},\n \"billId\": null,\n \"msisdn\": \"{{prepaidMsisdn}}\",\n \"clientRequestId\": \"{{prepaidClientRequestId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Different JWT customer cannot see prepaid tx — 404",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{postpaidToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/transactions/{{prepaidTransactionId}}",
+            "description": "Only if both users logged in and a prepaid transaction exists. Ownership masking returns 404."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 — Return & cancel landing pages (informational ONLY)",
+      "description": "Completes coverage of all app-facing BFF routes; these URLs are only HTML pages and are not webhooks.",
+      "item": [
+        {
+          "name": "PayPal return informational page (NOT capture)",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/payments/return",
+            "description": "This GET is a landing page ONLY. It does NOT verify buyer approval or capture an order. Do not confuse calling this endpoint with successful payment."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code===200)pm.test(\"Informational HTML\",()=>pm.expect(pm.response.text()).to.include(\"PayPal approval returned\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PayPal cancel informational page (NOT cancellation API)",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/payments/cancel",
+            "description": "HTML page indicating checkout cancelled; DOES NOT issue a PayPal cancel request or change transaction in DB."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06 — Internal Feign routes (OPTIONAL diagnostics, not the app)",
+      "description": "Completes every NON-MOCK controller endpoint in source. These are private service paths; do NOT expose on public internet or run blindly; direct checkout/capture may have real Sandbox side effects.",
+      "item": [
+        {
+          "name": "Identity internal login (diagnostic)",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{identityUrl}}/internal/auth/login",
+            "description": "Same backend identity route called by Feign; DOES NOT change main prepaidToken, use public app-facing BFF login instead.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{prepaidEmail}}\",\n  \"password\": \"{{prepaidPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Identity internal registration (diagnostic — creates account)",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{identityUrl}}/internal/auth/register",
+            "description": "Creates a separate disposable demo account, if not present. Internal service endpoint; skip for normal checkout.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"direct.identity.jm@example.test\",\n  \"password\": \"DemoPassword_123!\",\n  \"msisdn\": \"8765559999\",\n  \"tenantId\": \"JM\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201 or 409\",()=>pm.expect([201,409]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Payment internal list plans",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{prepaidToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{paymentUrl}}/internal/plans?type=PREPAID",
+            "description": "Feign destination for BFF list plans."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Payment internal get unpaid bill",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{postpaidToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{paymentUrl}}/internal/postpaid/bills/{{postpaidMsisdn}}",
+            "description": "Shows seeded UNPAID bill; returns 404 after bill paid."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Payment internal checkout: idempotent repeat ONLY",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{prepaidToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{paymentUrl}}/internal/checkouts",
+            "description": "Use only AFTER public BFF daily checkout was already created. Reuses same idempotency key, MUST return SAME order. This direct internal POST is not the normal app-facing route.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n \"itemType\": \"PREPAID_PLAN\",\n \"planId\": {{dailyPlanId}},\n \"billId\": null,\n \"msisdn\": \"{{prepaidMsisdn}}\",\n \"clientRequestId\": \"{{prepaidClientRequestId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\",()=>pm.response.to.have.status(201));",
+                  "if(pm.response.code===201){const r=pm.response.json();pm.test(\"SAME prior transaction, no new order\",()=>pm.expect(r.transactionId).to.eql(pm.collectionVariables.get(\"prepaidTransactionId\")));}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Payment internal transaction detail",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{prepaidToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{paymentUrl}}/internal/transactions/{{prepaidTransactionId}}",
+            "description": "Direct payment-service counterpart to GET BFF detail."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Payment internal transaction history",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{prepaidToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{paymentUrl}}/internal/transactions",
+            "description": "Direct payment-service counterpart to GET BFF history."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Payment internal capture (potential capture — use with caution)",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{prepaidToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{paymentUrl}}/internal/transactions/{{prepaidTransactionId}}/capture",
+            "description": "DO NOT run before real Sandbox buyer approval or for an unknown payment. Exposes same capture operation as BFF, so use BFF in normal flow. If transaction was already FULFILLED, implementation returns stored detail without another PayPal capture."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 — AI Investigator (READ ONLY: no payment requests)",
+      "description": "Run after your existing prepaid and postpaid flows; AI requests only analyze already saved transactions. No checkout/reset/capture.",
+      "item": [
+        {
+          "name": "00 Health — AI Service",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": "{{aiBaseUrl}}/actuator/health"
+          },
+          "response": []
+        },
+        {
+          "name": "01 Investigate prepaid transaction",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{prepaidToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/api/v1/ai/investigate",
+            "description": "Read-only AI investigation. No new PayPal order and NO capture. Requires App BFF :8080, AI Investigator :8083, Payment Proxy :8082. Transaction must belong to the JWT customer.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transactionId\": \"{{prepaidTransactionId}}\",\n  \"question\": \"Why did this prepaid payment stay PENDING after PayPal approval? Check capture parsing and reconciliation.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code===200){ const r=pm.response.json();",
+                  "pm.test(\"Evidence scoped to requested transaction\",()=>pm.expect(r.transactionId).eql(pm.variables.replaceIn(\"{{prepaidTransactionId}}\")));",
+                  "pm.test(\"Provider status not verified by AI\",()=>pm.expect(r.paypalStatusIndependentlyVerified).eql(false));",
+                  "pm.test(\"AI mode visible\",()=>pm.expect([\"DEMO\",\"OPENAI\"]).include(r.mode));}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 Investigate postpaid transaction",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{postpaidToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/api/v1/ai/investigate",
+            "description": "Read-only AI investigation. No new PayPal order and NO capture. Requires App BFF :8080, AI Investigator :8083, Payment Proxy :8082. Transaction must belong to the JWT customer.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transactionId\": \"{{postpaidTransactionId}}\",\n  \"question\": \"Explain whether this postpaid bill was settled and how the demo fulfillment differs from BSS settlement.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+                  "if(pm.response.code===200){ const r=pm.response.json();",
+                  "pm.test(\"Evidence scoped to requested transaction\",()=>pm.expect(r.transactionId).eql(pm.variables.replaceIn(\"{{postpaidTransactionId}}\")));",
+                  "pm.test(\"Provider status not verified by AI\",()=>pm.expect(r.paypalStatusIndependentlyVerified).eql(false));",
+                  "pm.test(\"AI mode visible\",()=>pm.expect([\"DEMO\",\"OPENAI\"]).include(r.mode));}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 Verify authorization (expect 404 if other customer)",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{prepaidToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/ai/investigate",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"transactionId\": \"{{postpaidTransactionId}}\", \"question\": \"Can I see this postpaid payment?\"}"
+            },
+            "description": "When prepaid and postpaid JWTs are DIFFERENT users, this must NOT return the postpaid details; expect 404."
+          },
+          "response": []
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080",
+      "type": "string",
+      "description": "App BFF public base URL"
+    },
+    {
+      "key": "identityUrl",
+      "value": "http://localhost:8081",
+      "type": "string",
+      "description": "User Engagement service private endpoint diagnostics only"
+    },
+    {
+      "key": "paymentUrl",
+      "value": "http://localhost:8082",
+      "type": "string",
+      "description": "Payment service private endpoint diagnostics only"
+    },
+    {
+      "key": "tenantId",
+      "value": "JM",
+      "type": "string",
+      "description": "Only JM supported by this Java implementation"
+    },
+    {
+      "key": "prepaidEmail",
+      "value": "prepaid.jm@example.test",
+      "type": "string",
+      "description": "Local demo account, change if email already registered"
+    },
+    {
+      "key": "prepaidPassword",
+      "value": "DemoPassword_123!",
+      "type": "string",
+      "description": "Local demo login password; not a PayPal password"
+    },
+    {
+      "key": "prepaidMsisdn",
+      "value": "8765551234",
+      "type": "string",
+      "description": "Must equal msisdn inside prepaid JWT"
+    },
+    {
+      "key": "prepaidToken",
+      "value": "",
+      "type": "string",
+      "description": "Populated by registration/login response"
+    },
+    {
+      "key": "prepaidCustomerId",
+      "value": "",
+      "type": "string",
+      "description": "Populated by registration/login response"
+    },
+    {
+      "key": "dailyPlanId",
+      "value": "",
+      "type": "string",
+      "description": "Populated by GET /plans from MySQL"
+    },
+    {
+      "key": "weeklyPlanId",
+      "value": "",
+      "type": "string",
+      "description": "Populated by GET /plans from MySQL"
+    },
+    {
+      "key": "monthlyPlanId",
+      "value": "",
+      "type": "string",
+      "description": "Populated by GET /plans from MySQL"
+    },
+    {
+      "key": "prepaidClientRequestId",
+      "value": "",
+      "type": "string",
+      "description": "Preserved to safely retry the same checkout; clear to start NEW checkout"
+    },
+    {
+      "key": "prepaidTransactionId",
+      "value": "",
+      "type": "string",
+      "description": "Populated from daily checkout"
+    },
+    {
+      "key": "prepaidPaypalOrderId",
+      "value": "",
+      "type": "string",
+      "description": "Saved for observation (not the ID to use in /transactions/{id})"
+    },
+    {
+      "key": "prepaidApprovalUrl",
+      "value": "",
+      "type": "string",
+      "description": "Open in BROWSER, never use a Postman request to approve"
+    },
+    {
+      "key": "weeklyClientRequestId",
+      "value": "",
+      "type": "string",
+      "description": "Clear to begin another weekly checkout"
+    },
+    {
+      "key": "weeklyTransactionId",
+      "value": "",
+      "type": "string",
+      "description": "Saved from weekly checkout"
+    },
+    {
+      "key": "weeklyPaypalOrderId",
+      "value": "",
+      "type": "string",
+      "description": "Saved from weekly checkout"
+    },
+    {
+      "key": "weeklyApprovalUrl",
+      "value": "",
+      "type": "string",
+      "description": "Open in BROWSER"
+    },
+    {
+      "key": "monthlyClientRequestId",
+      "value": "",
+      "type": "string",
+      "description": "Clear to begin another monthly checkout"
+    },
+    {
+      "key": "monthlyTransactionId",
+      "value": "",
+      "type": "string",
+      "description": "Saved from monthly checkout"
+    },
+    {
+      "key": "monthlyPaypalOrderId",
+      "value": "",
+      "type": "string",
+      "description": "Saved from monthly checkout"
+    },
+    {
+      "key": "monthlyApprovalUrl",
+      "value": "",
+      "type": "string",
+      "description": "Open in BROWSER"
+    },
+    {
+      "key": "postpaidEmail",
+      "value": "postpaid.jm@example.test",
+      "type": "string",
+      "description": "Separate demo account used for seeded postpaid bill"
+    },
+    {
+      "key": "postpaidPassword",
+      "value": "DemoPassword_123!",
+      "type": "string",
+      "description": "Local demo password, NOT PayPal credential"
+    },
+    {
+      "key": "postpaidMsisdn",
+      "value": "8765556789",
+      "type": "string",
+      "description": "Matches initial seeded UNPAID bill; may already be paid"
+    },
+    {
+      "key": "postpaidToken",
+      "value": "",
+      "type": "string",
+      "description": "Populated by postpaid login"
+    },
+    {
+      "key": "postpaidCustomerId",
+      "value": "",
+      "type": "string",
+      "description": "Populated by postpaid registration/login"
+    },
+    {
+      "key": "postpaidBillId",
+      "value": "",
+      "type": "string",
+      "description": "Populated from unpaid bill lookup, not assumed 1"
+    },
+    {
+      "key": "postpaidClientRequestId",
+      "value": "",
+      "type": "string",
+      "description": "Clear only when deliberately starting a NEW postpaid payment"
+    },
+    {
+      "key": "postpaidTransactionId",
+      "value": "",
+      "type": "string",
+      "description": "Populated by checkout"
+    },
+    {
+      "key": "postpaidPaypalOrderId",
+      "value": "",
+      "type": "string",
+      "description": "Populated by checkout"
+    },
+    {
+      "key": "postpaidApprovalUrl",
+      "value": "",
+      "type": "string",
+      "description": "Open in BROWSER"
+    },
+    {
+      "key": "aiBaseUrl",
+      "value": "http://localhost:8083",
+      "type": "string"
+    }
+  ]
+}

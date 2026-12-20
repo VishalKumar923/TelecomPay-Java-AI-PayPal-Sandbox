@@ -1,0 +1,24 @@
+server:
+  port: 8082
+spring:
+  application:
+    name: jamaica-payment-proxy
+  datasource:
+    url: jdbc:mysql://localhost:3306/telecompay_payments?useSSL=false&allowPublicKeyRetrieval=true
+    username: telecom_user
+    password: ${MYSQL_PASSWORD:demo_pass_only}
+  jpa:
+    hibernate:
+      ddl-auto: update # demo only, use Flyway migrations in a real project
+    open-in-view: false
+app:
+  jwt-secret: ${JWT_SECRET:demo-very-long-jwt-secret-key-must-be-over-32-bytes-change-me-2026}
+payment:
+  mode: ${PAYMENT_MODE:PAYPAL}  # PayPal Sandbox is the default. Set seller credentials in environment.
+paypal:
+  base-url: https://api-m.sandbox.paypal.com
+  client-id: ${PAYPAL_CLIENT_ID:}
+  client-secret: ${PAYPAL_CLIENT_SECRET:}
+  return-url: http://localhost:8080/api/v1/payments/return
+  cancel-url: http://localhost:8080/api/v1/payments/cancel
+management.endpoints.web.exposure.include: health,info

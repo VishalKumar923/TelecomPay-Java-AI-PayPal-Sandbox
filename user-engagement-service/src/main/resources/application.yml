@@ -1,0 +1,20 @@
+server:
+  port: 8081
+spring:
+  application:
+    name: user-engagement-service
+  datasource:
+    url: jdbc:mysql://localhost:3306/telecompay_users?useSSL=false&allowPublicKeyRetrieval=true
+    username: telecom_user
+    password: ${MYSQL_PASSWORD:demo_pass_only}
+  jpa:
+    hibernate:
+      ddl-auto: update # learning only; use Flyway in production
+    open-in-view: false
+app:
+  jwt-secret: ${JWT_SECRET:demo-very-long-jwt-secret-key-must-be-over-32-bytes-change-me-2026}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

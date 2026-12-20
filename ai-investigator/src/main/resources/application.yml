@@ -1,0 +1,33 @@
+server:
+  port: 8083
+spring:
+  application:
+    name: telecom-ai-investigator
+  ai:
+    openai:
+      # Local DEMO works without a real key; this placeholder never authorizes an API call.
+      # For AI_MODE=OPENAI, set OPENAI_API_KEY via environment variable.
+      api-key: ${OPENAI_API_KEY:demo-not-a-valid-api-key}
+      chat:
+        options:
+          model: ${AI_CHAT_MODEL:gpt-4.1-mini}
+          temperature: 0.1
+      embedding:
+        options:
+          model: ${AI_EMBEDDING_MODEL:text-embedding-3-small}
+services:
+  payment-url: http://localhost:8082
+app:
+  jwt-secret: ${JWT_SECRET:demo-very-long-jwt-secret-key-must-be-over-32-bytes-change-me-2026}
+ai:
+  mode: ${AI_MODE:DEMO}
+  cache-file: ${AI_VECTOR_CACHE:.ai-data/telecompay-vectors.json}
+elk:
+  enabled: ${AI_ELK_ENABLED:false}
+  url: ${AI_ELK_URL:http://localhost:9200}
+  index: ${AI_ELK_INDEX:telecompay-*}
+  api-key: ${AI_ELK_API_KEY:}
+spring.cloud.openfeign.client.config.default:
+  connectTimeout: 3000
+  readTimeout: 10000
+management.endpoints.web.exposure.include: health,info
